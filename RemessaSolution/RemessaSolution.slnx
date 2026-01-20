@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Remessa.Core/Remessa.Core.vbproj" />
+  <Project Path="Remessa.Infra/Remessa.Infra.vbproj" />
+  <Project Path="Remessa.Service/Remessa.Service.vbproj" />
+  <Project Path="RemessaApp.UI/RemessaApp.UI.vbproj" />
+</Solution>
