@@ -2,5 +2,5 @@
   <Project Path="Remessa.Core/Remessa.Core.vbproj" />
   <Project Path="Remessa.Infra/Remessa.Infra.vbproj" />
   <Project Path="Remessa.Service/Remessa.Service.vbproj" />
-  <Project Path="RemessaApp.UI/RemessaApp.UI.vbproj" />
+  <Project Path="RemessaApp.UI/RemessaApp.UI.vbproj" Id="1347b646-0031-450d-875e-29c63bc02ff9" />
 </Solution>
