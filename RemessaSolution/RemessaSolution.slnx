@@ -1,6 +1,6 @@
 <Solution>
-  <Project Path="Remessa.Core/Remessa.Core.vbproj" />
-  <Project Path="Remessa.Infra/Remessa.Infra.vbproj" />
-  <Project Path="Remessa.Service/Remessa.Service.vbproj" />
+  <Project Path="Remessa.Core/Remessa.Core.vbproj" Id="278c7751-6b94-41c1-b366-3a25d527986b" />
+  <Project Path="Remessa.Infra/Remessa.Infra.vbproj" Id="9f6ac864-14b2-4a34-9a5f-ff37cea92daa" />
+  <Project Path="Remessa.Service/Remessa.Service.vbproj" Id="e2ec1420-37dc-4baf-90e5-ecb5bdbc9583" />
   <Project Path="RemessaApp.UI/RemessaApp.UI.vbproj" Id="1347b646-0031-450d-875e-29c63bc02ff9" />
 </Solution>

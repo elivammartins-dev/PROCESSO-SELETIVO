@@ -73,11 +73,10 @@
     <Import Include="System.Threading.Tasks" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Form1.vb">
-      <SubType>Form</SubType>
-    </Compile>
     <Compile Include="Form1.Designer.vb">
       <DependentUpon>Form1.vb</DependentUpon>
+    </Compile>
+    <Compile Include="Form1.vb">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="My Project\AssemblyInfo.vb" />
@@ -97,6 +96,9 @@
     </Compile>
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Form1.resx">
+      <DependentUpon>Form1.vb</DependentUpon>
+    </EmbeddedResource>
     <EmbeddedResource Include="My Project\Resources.resx">
       <Generator>VbMyResourcesResXFileCodeGenerator</Generator>
       <LastGenOutput>Resources.Designer.vb</LastGenOutput>
@@ -118,11 +120,15 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Remessa.Core\Remessa.Core.vbproj">
-      <Project>{8cc5a47c-8ebf-4140-ac39-565f8b192085}</Project>
+      <Project>{278c7751-6b94-41c1-b366-3a25d527986b}</Project>
       <Name>Remessa.Core</Name>
     </ProjectReference>
+    <ProjectReference Include="..\Remessa.Infra\Remessa.Infra.vbproj">
+      <Project>{9f6ac864-14b2-4a34-9a5f-ff37cea92daa}</Project>
+      <Name>Remessa.Infra</Name>
+    </ProjectReference>
     <ProjectReference Include="..\Remessa.Service\Remessa.Service.vbproj">
-      <Project>{6788bbce-f5d7-47e9-a663-c14946addab4}</Project>
+      <Project>{e2ec1420-37dc-4baf-90e5-ecb5bdbc9583}</Project>
       <Name>Remessa.Service</Name>
     </ProjectReference>
   </ItemGroup>
