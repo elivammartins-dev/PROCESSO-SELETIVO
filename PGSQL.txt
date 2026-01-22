@@ -1,0 +1,28 @@
+ALTER TABLE clientes ALTER COLUMN uf TYPE VARCHAR(50);
+Muda o tipo de dado de uma coluna
+
+CREATE UNIQUE INDEX idx_dividas_contrato_parcela ON dividas (numero_contrato, parcela);
+Cria uma "regra de ouro" que impede dados duplicados baseados em uma combinação de colunas.
+
+DROP INDEX IF EXISTS idx_dividas_contrato;
+Remove um índice ou regra existente.
+
+TRUNCATE TABLE clientes CASCADE;
+Esvazia a tabela inteira instantaneamente
+
+DELETE FROM clientes WHERE documento = '12345678900';
+Apaga registros específicos baseados em uma condição (WHERE).
+
+SELECT count(*) FROM dividas;
+Conta quantas linhas existem na tabela.
+
+SELECT c.nome, d.valor 
+FROM dividas d 
+JOIN clientes c ON c.documento = d.documento_cliente;
+Junta dados de duas tabelas (Clientes e Dívidas) baseando-se no vínculo entre elas (CPF).
+
+SELECT nome, COUNT(*) 
+FROM clientes 
+GROUP BY nome 
+HAVING COUNT(*) > 1; -- Mostra só quem aparece mais de 1 vez
+Agrupa dados repetidos e aplica um filtro nesse grupo.

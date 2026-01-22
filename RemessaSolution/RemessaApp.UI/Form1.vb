@@ -1,7 +1,10 @@
-﻿Imports System.Windows.Forms
-Imports System.Data
-Imports Remessa.Infra
+﻿Imports System.Data
+Imports System.Threading.Tasks ' Necessário para o Async/Await
+Imports System.Windows.Forms
 Imports Remessa.Core
+Imports Remessa.Infra
+Imports Remessa.Infra.Remessa.Infra
+Imports Remessa.Infra.Remessa.Service
 Imports Remessa.Service
 
 Public Class Form1
@@ -15,34 +18,32 @@ Public Class Form1
     Public Sub New()
         InitializeComponent()
 
-        ' --- DESIGN CLEAN (ESTADO INICIAL) ---
-        ' Escondemos tudo que não é essencial agora
-        btnProcessar.Enabled = False
+        ' --- 1. CORREÇÃO DE SEGURANÇA (TLS 1.2) ---
+        ' Essencial para a API funcionar em Windows modernos
+        System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12
 
-        ' Elementos visuais escondidos
+        ' --- DESIGN CLEAN (ESTADO INICIAL) ---
+        btnProcessar.Enabled = False
         pgbStatus.Visible = False
         lstLogs.Visible = False
         txtCaminhoArquivo.Visible = False
         Label1.Visible = False
-
-        ' Dica: No Designer, deixe o botão "Selecionar" bem no meio da tela!
     End Sub
 
     ' ---------------------------------------------------------
-    ' 1. SELEÇÃO (MOSTRA O CAMINHO)
+    ' SELEÇÃO DO ARQUIVO
     ' ---------------------------------------------------------
     Private Sub btnSelecionar_Click(sender As Object, e As EventArgs) Handles btnSelecionar.Click
         Using ofd As New OpenFileDialog()
             ofd.Filter = "Arquivos Excel|*.xlsx;*.xls"
             If ofd.ShowDialog() = DialogResult.OK Then
                 txtCaminhoArquivo.Text = ofd.FileName
-
-                ' AGORA MOSTRAMOS O CAMINHO E O BOTÃO PROCESSAR
                 txtCaminhoArquivo.Visible = True
                 btnProcessar.Enabled = True
 
-                ' Reset visual caso ele selecione outro arquivo depois
+                ' Reset visual
                 lstLogs.Visible = False
+                Label1.Visible = False
                 lstLogs.Items.Clear()
                 pgbStatus.Visible = False
             End If
@@ -50,21 +51,61 @@ Public Class Form1
     End Sub
 
     ' ---------------------------------------------------------
-    ' 2. PROCESSAMENTO (MOSTRA O LOG E A BARRA)
+    ' PROCESSAMENTO ASSÍNCRONO (MODERNO)
     ' ---------------------------------------------------------
-    Private Sub btnProcessar_Click(sender As Object, e As EventArgs) Handles btnProcessar.Click
+    Private Async Sub btnProcessar_Click(sender As Object, e As EventArgs) Handles btnProcessar.Click
         Try
             BloquearTela(True)
+            lstLogs.Items.Clear()
 
-            ' AGORA SIM, MOSTRAMOS A "BAGUNÇA" (LOGS E BARRA)
+            ' A. LEITURA INICIAL
+            Dim tabela As DataTable = repoExcel.LerArquivoExcel(txtCaminhoArquivo.Text)
+
+            ' ========================================================
+            ' B. AUDITORIA PRÉVIA (Check-up do Arquivo)
+            ' ========================================================
+            Dim linhasComErro As Integer = 0
+
+            For Each linha As DataRow In tabela.Rows
+                ' Verifica CPF
+                Dim cpfRaw = linha("CPF").ToString().Trim().Replace(".", "").Replace("-", "").Replace(" ", "")
+                If String.IsNullOrWhiteSpace(cpfRaw) Then
+                    linhasComErro += 1
+                    Continue For
+                End If
+                ' Verifica Contrato
+                If String.IsNullOrWhiteSpace(linha("CONTRATO").ToString().Trim()) Then
+                    linhasComErro += 1
+                    Continue For
+                End If
+                ' Verifica Parcela (Numérica)
+                Dim p As Integer
+                If Not Integer.TryParse(linha("PARCELA").ToString().Trim(), p) Then
+                    linhasComErro += 1
+                    Continue For
+                End If
+            Next
+
+            ' SE HOUVER ERROS, PERGUNTA AO USUÁRIO
+            If linhasComErro > 0 Then
+                Dim msgAviso = $"ATENÇÃO: Foram encontradas {linhasComErro} linhas inconsistentes." & vbCrLf &
+                               "Deseja IGNORAR essas linhas e processar apenas as corretas?" & vbCrLf &
+                               "(Clique em NÃO para cancelar)"
+
+                If MessageBox.Show(msgAviso, "Validação", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) = DialogResult.No Then
+                    BloquearTela(False)
+                    Exit Sub ' Cancela tudo
+                End If
+            End If
+            ' ========================================================
+
+            ' C. PREPARAÇÃO VISUAL
             lstLogs.Visible = True
             pgbStatus.Visible = True
             Label1.Visible = True
 
-            lstLogs.Items.Clear()
             AdicionarLog("Iniciando motor de processamento...")
-
-            Dim tabela As DataTable = repoExcel.LerArquivoExcel(txtCaminhoArquivo.Text)
+            If linhasComErro > 0 Then AdicionarLog($"[AVISO] {linhasComErro} linhas serão ignoradas.")
 
             pgbStatus.Style = ProgressBarStyle.Blocks
             pgbStatus.Maximum = tabela.Rows.Count
@@ -76,9 +117,12 @@ Public Class Form1
             Dim qtdDividasAtualizadas As Integer = 0
             Dim linhaAtual As Integer = 1
 
-            ' LOOP ULTRA-RÁPIDO (SEM API)
+            ' D. LOOP DE IMPORTAÇÃO
             For Each linha As DataRow In tabela.Rows
                 linhaAtual += 1
+
+                ' ASYNC: Mantém a tela respondendo sem travar
+                If linhaAtual Mod 5 = 0 Then Await Task.Delay(1)
 
                 Try
                     ' 1. CPF
@@ -92,11 +136,39 @@ Public Class Form1
                         .Nome = linha("NOME_CLIENTE").ToString()
                     }
 
+                    ' Tenta pegar endereço do Excel se as colunas existirem
                     If tabela.Columns.Contains("LOGRADOURO") Then cliente.Logradouro = linha("LOGRADOURO").ToString()
                     If tabela.Columns.Contains("CIDADE") Then cliente.Cidade = linha("CIDADE").ToString()
                     If tabela.Columns.Contains("UF") Then cliente.UF = linha("UF").ToString()
                     If tabela.Columns.Contains("BAIRRO") Then cliente.Bairro = linha("BAIRRO").ToString()
 
+                    ' -----------------------------------------------------------
+                    ' 3. INTEGRAÇÃO API (Se não tiver endereço, busca na web)
+                    ' -----------------------------------------------------------
+                    If String.IsNullOrWhiteSpace(cliente.Logradouro) Then
+                        Try
+                            ' Busca na API (Await libera a tela enquanto busca)
+                            Dim dadosApi = Await apiService.ObterEnderecoAleatorio()
+
+                            ' Pausa técnica de 200ms para evitar bloqueio da API por excesso de velocidade
+                            Await Task.Delay(50)
+
+                            ' Só preenche se vier dados válidos
+                            If Not String.IsNullOrEmpty(dadosApi.Logradouro) Then
+                                cliente.Logradouro = dadosApi.Logradouro
+                                cliente.Bairro = dadosApi.Bairro ' <--- IMPORTANTE: Preenchendo o Bairro fake
+                                cliente.Cidade = dadosApi.Cidade
+                                cliente.UF = dadosApi.UF
+
+                                AdicionarLog($"[API] Endereço completo obtido para: {cliente.Nome}")
+                            End If
+                        Catch exApi As Exception
+                            ' Falha silenciosa na API para não parar a importação
+                        End Try
+                    End If
+                    ' -----------------------------------------------------------
+
+                    ' Grava no Banco (Insert ou Update)
                     If repoCliente.ClienteExiste(cliente.CPF) Then
                         repoCliente.Atualizar(cliente)
                         qtdClientesAtualizados += 1
@@ -105,16 +177,12 @@ Public Class Form1
                         qtdClientesNovos += 1
                     End If
 
-                    ' 3. DÍVIDA
+                    ' 4. DÍVIDA
                     Dim contrato = linha("CONTRATO").ToString().Trim().ToUpper()
                     If String.IsNullOrWhiteSpace(contrato) Then Continue For
 
                     Dim parcela As Integer = 0
-                    Dim strParcela = linha("PARCELA").ToString().Trim()
-
-                    If String.IsNullOrWhiteSpace(strParcela) OrElse Not Integer.TryParse(strParcela, parcela) Then
-                        Continue For
-                    End If
+                    If Not Integer.TryParse(linha("PARCELA").ToString().Trim(), parcela) Then Continue For
 
                     Dim divida As New Divida() With {
                         .CPFCliente = cliente.CPF,
@@ -133,10 +201,8 @@ Public Class Form1
                         repoDivida.Adicionar(divida)
                         qtdDividasNovas += 1
 
-                        ' VISUAL: Logamos a cada 10 linhas para dar sensação de velocidade sem poluir demais
-                        If linhaAtual Mod 5 = 0 Then
-                            AdicionarLog($"Processando linha {linhaAtual}...")
-                        End If
+                        ' Log visual a cada 5 linhas para não poluir
+                        If linhaAtual Mod 5 = 0 Then AdicionarLog($"Linha {linhaAtual} processada...")
                     End If
 
                 Catch ex As Exception
@@ -144,10 +210,9 @@ Public Class Form1
                 End Try
 
                 pgbStatus.Value += 1
-                Application.DoEvents()
             Next
 
-            ' RELATÓRIO FINAL
+            ' E. RELATÓRIO FINAL
             Dim msgFinal As String = "✅ IMPORTAÇÃO CONCLUÍDA!" & vbCrLf & vbCrLf &
                                      $"👥 Clientes Novos: {qtdClientesNovos}" & vbCrLf &
                                      $"🔄 Clientes Atualizados: {qtdClientesAtualizados}" & vbCrLf &
@@ -155,7 +220,7 @@ Public Class Form1
                                      $"💰 Dívidas Importadas: {qtdDividasNovas}" & vbCrLf &
                                      $"📝 Dívidas Atualizadas: {qtdDividasAtualizadas}"
 
-            AdicionarLog("Processo finalizado com sucesso.")
+            AdicionarLog("Processo finalizado.")
             MessageBox.Show(msgFinal, "Sucesso", MessageBoxButtons.OK, MessageBoxIcon.Information)
 
         Catch ex As Exception
@@ -169,14 +234,11 @@ Public Class Form1
     Private Sub AdicionarLog(msg As String)
         lstLogs.Items.Add($"{DateTime.Now:HH:mm:ss} > {msg}")
         lstLogs.TopIndex = lstLogs.Items.Count - 1
-        Application.DoEvents()
     End Sub
 
     Private Sub BloquearTela(b As Boolean)
         btnProcessar.Enabled = Not b
         btnSelecionar.Enabled = Not b
         Cursor = If(b, Cursors.WaitCursor, Cursors.Default)
-        ' A barra de progresso só aparece se estivermos processando (True)
-        pgbStatus.Visible = b
     End Sub
 End Class
